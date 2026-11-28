@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Gateway.Diagnostics.Cli</RootNamespace>
+    <AssemblyName>gwcheck</AssemblyName>
+    <!-- 现场机器常常只装了更高版本运行时；允许向上滚动保证能跑起来 -->
+    <RollForward>LatestMajor</RollForward>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Gateway.Diagnostics\Gateway.Diagnostics.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>12</LangVersion>
+    <Deterministic>true</Deterministic>
+    <!-- 只面向 Windows：COM/Win32 API 的平台告警无意义 -->
+    <NoWarn>$(NoWarn);CA1416;CA1418</NoWarn>
+    <Company>Gateway</Company>
+    <Product>Gateway Host Diagnostics</Product>
+    <Version>1.1.0</Version>
+  </PropertyGroup>
+</Project>

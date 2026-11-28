@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Gateway.Diagnostics</RootNamespace>
+    <AssemblyName>Gateway.Diagnostics</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Update="rules.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <EmbeddedResource Include="rules.json" LogicalName="Gateway.Diagnostics.rules.json" />
+  </ItemGroup>
+
+</Project>

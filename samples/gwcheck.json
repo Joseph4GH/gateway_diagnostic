@@ -1,0 +1,18 @@
+{
+  "dataDirectory": "D:\\GWData",
+  "logDirectory": "D:\\GWData\\logs",
+  "configDirectory": "%ProgramData%\\Gateway\\config",
+  "registryConfigPath": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Gateway",
+  "serviceName": "GatewayService",
+  "productName": "Gateway",
+  "executableName": "Gateway.exe",
+  "brokerHost": "mqtt.example.com",
+  "brokerPorts": [8883, 443, 1883],
+  "mqttPlaintextPort": 1883,
+  "localHttpPort": 0,
+  "bleMode": false,
+  "expectedSerialVids": ["1A86"],
+  "expectedSerialPids": ["7523"],
+  "mode": "Quick",
+  "totalBudgetSeconds": 20
+}

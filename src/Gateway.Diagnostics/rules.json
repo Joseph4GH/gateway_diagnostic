@@ -1,0 +1,609 @@
+{
+  "schemaVersion": 1,
+  "version": "2026.11.1",
+  "_note": "阈值与文案外置，不写死在代码里。cpuBaselineOpsPerMs 为经验校准值，上线 1-2 个月后必须用现场上报数据回归（PRS §2 / §8 M3）。可用 gwcheck --calibrate 获取本机建议值。",
+  "cpuBaselineOpsPerMs": 60000,
+  "verdict": {
+    "recommend": 80,
+    "caution": 60
+  },
+  "categories": [
+    {
+      "id": "disk",
+      "name": "磁盘",
+      "weight": 20,
+      "items": [
+        {
+          "id": "disk.free_space",
+          "title": "剩余空间",
+          "kind": "threshold",
+          "direction": "higher",
+          "unit": "GB",
+          "pass": 20,
+          "warn": 5,
+          "blockerBelow": 2,
+          "advice": "清理磁盘或把数据目录迁到大容量盘；剩余空间 <2GB 时写入会中途失败并可能损坏 SQLite",
+          "passText": "剩余空间充足",
+          "failText": "剩余空间不足"
+        },
+        {
+          "id": "disk.seq_write",
+          "title": "顺序写吞吐",
+          "kind": "threshold",
+          "direction": "higher",
+          "unit": "MB/s",
+          "pass": 200,
+          "warn": 80,
+          "advice": "顺序写偏低多见于机械盘/网络盘/杀软实时扫描；大批历史数据导入会非常慢",
+          "passText": "顺序写吞吐达标",
+          "failText": "顺序写吞吐偏低"
+        },
+        {
+          "id": "disk.rand4k_p95",
+          "title": "4K 随机写 p95 延迟",
+          "kind": "threshold",
+          "direction": "lower",
+          "unit": "ms",
+          "pass": 5,
+          "warn": 20,
+          "advice": "4K 随机写 p95 >20ms 时 SQLite 提交明显卡顿，是「历史数据卡在 90%」的典型原因；换 SSD 或迁移数据目录",
+          "passText": "4K 随机写延迟良好",
+          "failText": "4K 随机写延迟过高"
+        },
+        {
+          "id": "disk.dir_location",
+          "title": "目录位置类型",
+          "kind": "map",
+          "map": {
+            "local_fixed": "pass",
+            "network": "fail",
+            "cloud_sync": "fail",
+            "removable": "fail",
+            "cdrom": "fail",
+            "unknown": "warn"
+          },
+          "blockerKeys": ["network", "removable"],
+          "advice": "数据目录必须是本地固定盘。网络盘/云同步/可移动盘的随机写延迟不可控，且服务 Session 0 可能看不到",
+          "fix": "把数据目录改到 D:\\GatewayData 或 %ProgramData%\\Gateway\\data"
+        },
+        {
+          "id": "disk.volume_type",
+          "title": "卷是否机械盘",
+          "kind": "map",
+          "map": {
+            "ssd": "pass",
+            "hdd_system": "warn",
+            "hdd_data": "warn",
+            "unknown": "skipped"
+          },
+          "advice": "机械盘 4K 随机写天然是短板；若必须用，尽量把数据目录与系统盘分开并加大页面文件"
+        }
+      ]
+    },
+    {
+      "id": "network",
+      "name": "网络与防火墙",
+      "weight": 22,
+      "items": [
+        {
+          "id": "net.port.8883",
+          "title": "端口 8883 可达性",
+          "kind": "info",
+          "unit": "ms"
+        },
+        {
+          "id": "net.port.443",
+          "title": "端口 443 可达性",
+          "kind": "info",
+          "unit": "ms"
+        },
+        {
+          "id": "net.port.1883",
+          "title": "端口 1883 可达性",
+          "kind": "info",
+          "unit": "ms"
+        },
+        {
+          "id": "net.port_matrix",
+          "title": "端口可达矩阵",
+          "kind": "map",
+          "map": {
+            "at_least_one": "pass",
+            "only_plaintext": "warn",
+            "none": "fail"
+          },
+          "blockerKeys": ["none"],
+          "advice": "三个端口都探，至少需要一个可用（推荐 8883）。全部不可达时先查出站防火墙与运营商封锁",
+          "fix": "netsh advfirewall firewall add rule name=\"Allow Gateway Out\" dir=out program=\"<安装目录>\\Gateway.exe\" action=allow"
+        },
+        {
+          "id": "net.chain_stage",
+          "title": "分层诊断链卡点",
+          "kind": "map",
+          "map": {
+            "connack": "pass",
+            "auth": "warn",
+            "tls": "warn",
+            "tcp": "fail",
+            "dns": "fail"
+          },
+          "blockerKeys": ["tcp", "dns"],
+          "advice": "卡在 DNS/TCP 之前才是「连不上」；卡在 TLS 优先查时钟偏差与证书；卡在 CONNACK 是账号/授权问题"
+        },
+        {
+          "id": "net.firewall_outbound",
+          "title": "出站防火墙策略与规则",
+          "kind": "map",
+          "map": {
+            "not_blocked": "pass",
+            "default_allow_with_rules": "warn",
+            "block": "fail"
+          },
+          "advice": "出站默认阻止或有针对性 BLOCK 规则会让端口全红；最终判定仍以真实 TCP 连接为准",
+          "fix": "netsh advfirewall firewall add rule name=\"Allow Gateway Out\" dir=out program=\"<安装目录>\\Gateway.exe\" action=allow"
+        },
+        {
+          "id": "net.firewall_app_rule",
+          "title": "针对本程序的防火墙规则",
+          "kind": "map",
+          "map": {
+            "none": "pass",
+            "allowed": "pass",
+            "blocked": "fail"
+          },
+          "blockerKeys": ["blocked"],
+          "advice": "命中 BLOCK 规则必须删除或让 IT 下发例外"
+        },
+        {
+          "id": "net.local_port",
+          "title": "本地管理端口（占用 / 绑定权限）",
+          "kind": "map",
+          "map": {
+            "free": "pass",
+            "occupied": "warn",
+            "bind_denied": "warn"
+          },
+          "advice": "端口被占用或 HttpListener 缺少 urlacl，都会让网关本地接口起不来；换端口或补 urlacl",
+          "fix": "netsh http add urlacl url=http://+:8080/ user=\"NT AUTHORITY\\SYSTEM\""
+        },
+        {
+          "id": "net.third_party_security",
+          "title": "第三方安全软件",
+          "kind": "map",
+          "map": {
+            "present": "warn"
+          },
+          "advice": "360/火绒/EDR 的网络过滤在内核驱动层，API 查不到；端口全红时优先临时退出复测"
+        },
+        {
+          "id": "net.dns_ms",
+          "title": "DNS 解析耗时",
+          "kind": "threshold",
+          "direction": "lower",
+          "unit": "ms",
+          "pass": 100,
+          "warn": 500,
+          "advice": "DNS 慢会导致重连雪崩；检查内网 DNS 与 hosts"
+        },
+        {
+          "id": "net.mqtt_rtt_p95",
+          "title": "MQTT RTT p95",
+          "kind": "threshold",
+          "direction": "lower",
+          "unit": "ms",
+          "pass": 300,
+          "warn": 800,
+          "advice": "RTT 偏高会让配置下发超时；检查链路质量与代理"
+        },
+        {
+          "id": "net.packet_loss",
+          "title": "丢包率（5 次采样）",
+          "kind": "threshold",
+          "direction": "lower",
+          "unit": "%",
+          "pass": 0,
+          "warn": 2,
+          "advice": "持续 2% 以上丢包会导致 MQTT 频繁重连与补传压力；改善无线环境或改用有线"
+        },
+        {
+          "id": "net.clock_skew",
+          "title": "系统时钟偏差",
+          "kind": "threshold",
+          "direction": "absolute",
+          "unit": "s",
+          "pass": 60,
+          "warn": 300,
+          "blockerAbove": 300,
+          "advice": "偏差 >5 分钟 TLS 证书校验必然失败，表现为「网络正常但连不上」；先校时",
+          "fix": "w32tm /resync /force"
+        },
+        {
+          "id": "net.proxy",
+          "title": "系统代理 / WinHTTP 代理",
+          "kind": "map",
+          "map": {
+            "disabled": "pass",
+            "enabled": "warn"
+          },
+          "advice": "透明/强制代理会让 MQTT「能建连但一直超时」；确认代理放行 8883/443"
+        }
+      ]
+    },
+    {
+      "id": "permission",
+      "name": "运行权限",
+      "weight": 16,
+      "items": [
+        {
+          "id": "perm.data_dir_scope",
+          "title": "数据目录是否在映射盘或用户目录",
+          "kind": "map",
+          "map": {
+            "local": "pass",
+            "mapped": "fail",
+            "cloud": "fail",
+            "removable": "fail",
+            "user_profile": "warn"
+          },
+          "blockerKeys": ["mapped"],
+          "advice": "服务以 Session 0 运行，看不到用户映射盘与用户目录；数据目录必须是本地固定路径"
+        },
+        {
+          "id": "perm.data_dir_write",
+          "title": "数据目录 读/写/改/删",
+          "blocker": true,
+          "advice": "五步实测（创建-写入-落盘-改名-删除-独占打开）任一步失败即阻塞：历史数据会静默丢失",
+          "fix": "icacls \"<数据目录>\" /grant \"NT AUTHORITY\\SYSTEM:(OI)(CI)M\" /T"
+        },
+        {
+          "id": "perm.data_dir_rw",
+          "title": "目录权限细项",
+          "kind": "map",
+          "map": {
+            "all": "pass",
+            "partial": "fail"
+          },
+          "advice": "按缺失的步骤定位：创建失败多为 ACL/CFA，改名失败多为只读卷或被占用"
+        },
+        {
+          "id": "perm.log_dir_write",
+          "title": "日志目录可写",
+          "advice": "服务写不了日志会导致售后完全失能",
+          "fix": "icacls \"<日志目录>\" /grant \"NT AUTHORITY\\SYSTEM:(OI)(CI)M\" /T"
+        },
+        {
+          "id": "perm.config_dir_write",
+          "title": "配置目录可写",
+          "blocker": true,
+          "advice": "配置目录不要放在 Program Files，否则写入被 UAC 重定向到 VirtualStore，出现「改完重启又变回原样」",
+          "fix": "icacls \"<配置目录>\" /grant \"NT AUTHORITY\\SYSTEM:(OI)(CI)M\" /T"
+        },
+        {
+          "id": "perm.registry_write",
+          "title": "注册表配置项可写",
+          "blocker": true,
+          "advice": "注册表不可写则配置无法持久化；建议改用 HKCU 或调整 ACL"
+        },
+        {
+          "id": "perm.service_logon_right",
+          "title": "服务账户 SeServiceLogonRight",
+          "blocker": true,
+          "advice": "缺少「作为服务登录」权限时服务启动报 1069；用 secpol.msc 添加服务账户",
+          "fix": "secpol.msc → 本地策略 → 用户权限分配 → 作为服务登录"
+        },
+        {
+          "id": "perm.service_control",
+          "title": "服务控制权限（启停/查询）",
+          "kind": "map",
+          "map": {
+            "full": "pass",
+            "query_only": "warn",
+            "partial": "warn",
+            "none": "warn"
+          },
+          "advice": "升级/重启需要管理员；否则应改为服务自重启"
+        },
+        {
+          "id": "perm.token_type",
+          "title": "UAC 令牌类型",
+          "kind": "map",
+          "map": {
+            "full": "pass",
+            "limited": "warn",
+            "standard": "warn",
+            "unknown": "skipped"
+          },
+          "advice": "Limited 状态下 IsInRole(Administrator) 返回 false，这就是「我是管理员却写不了 Program Files」的根源；安装/升级需右键以管理员运行"
+        },
+        {
+          "id": "perm.virtualstore",
+          "title": "VirtualStore 重定向痕迹",
+          "kind": "map",
+          "map": {
+            "none": "pass",
+            "present": "fail"
+          },
+          "blockerKeys": ["present"],
+          "advice": "影子目录说明历史上已发生配置错乱；卸载重装到非 Program Files 目录并清理影子配置"
+        },
+        {
+          "id": "perm.cfa",
+          "title": "受控文件夹访问 / 安全软件拦截",
+          "kind": "map",
+          "map": {
+            "disabled": "pass",
+            "enabled_not_covering": "warn",
+            "covers": "fail"
+          },
+          "blockerKeys": ["covers"],
+          "advice": "CFA 覆盖数据目录时写文件会被静默拒绝且无任何弹窗；把 Gateway.exe 加入允许列表"
+        },
+        {
+          "id": "perm.file_lock",
+          "title": "关键文件被其他进程独占",
+          "blocker": true,
+          "advice": "多为双实例并存；报告已给出占用进程名与 PID，先停掉多余实例"
+        },
+        {
+          "id": "perm.long_path",
+          "title": "长路径支持（>240 字符）",
+          "kind": "map",
+          "map": {
+            "n/a": "pass",
+            "enabled": "pass",
+            "disabled": "warn"
+          },
+          "advice": "缩短数据目录路径，或启用 LongPathsEnabled"
+        }
+      ]
+    },
+    {
+      "id": "cpu",
+      "name": "CPU 能力",
+      "weight": 15,
+      "items": [
+        {
+          "id": "cpu.cores",
+          "title": "逻辑核心数",
+          "kind": "threshold",
+          "direction": "higher",
+          "unit": "core",
+          "pass": 4,
+          "warn": 2,
+          "advice": "核心过少时采集与协议处理会互相抢占，配置下发容易超时"
+        },
+        {
+          "id": "cpu.single_thread",
+          "title": "单线程基准相对分（基准机=100）",
+          "kind": "threshold",
+          "direction": "higher",
+          "unit": "score",
+          "pass": 70,
+          "warn": 40,
+          "advice": "配置下发/协议解析吃单线程性能；分数过低建议更换硬件或降低采集频率"
+        },
+        {
+          "id": "cpu.sustained_ratio",
+          "title": "持续降频比（10s÷1s 吞吐）",
+          "kind": "threshold",
+          "direction": "higher",
+          "unit": "ratio",
+          "pass": 0.8,
+          "warn": 0.6,
+          "advice": "降频比偏低说明散热不良或电源节能，长跑后性能下降"
+        }
+      ]
+    },
+    {
+      "id": "device",
+      "name": "设备接口",
+      "weight": 12,
+      "items": [
+        {
+          "id": "dev.serial_match",
+          "title": "串口枚举命中探测器 VID/PID",
+          "kind": "map",
+          "map": {
+            "hit": "pass",
+            "serial_not_match": "warn",
+            "none": "warn"
+          },
+          "advice": "用 --vid/--pid 指定探测器硬件 ID；确认驱动与设备管理器硬件 ID 一致"
+        },
+        {
+          "id": "dev.serial_open_ms",
+          "title": "串口打开耗时",
+          "kind": "threshold",
+          "direction": "lower",
+          "unit": "ms",
+          "pass": 300,
+          "warn": 1000,
+          "advice": "打开慢通常是驱动或 USB 挂起，后续易掉线；检查 USB 选择性挂起与驱动版本"
+        },
+        {
+          "id": "dev.serial_chip",
+          "title": "串口芯片类型",
+          "kind": "map",
+          "map": {
+            "ftdi": "pass",
+            "cp210x": "pass",
+            "native": "pass",
+            "ch340": "warn",
+            "unknown": "warn"
+          },
+          "advice": "CH340 与 USB 选择性挂起冲突较多，表现为用一段时间掉线需重插"
+        },
+        {
+          "id": "dev.usb_suspend",
+          "title": "USB 选择性挂起",
+          "kind": "map",
+          "map": {
+            "disabled": "pass",
+            "enabled": "warn"
+          },
+          "advice": "禁用 USB 选择性挂起可显著减少串口掉线",
+          "fix": "powercfg /setacvalueindex SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0"
+        },
+        {
+          "id": "dev.ble",
+          "title": "BLE 适配器 + 无线电状态",
+          "kind": "map",
+          "map": {
+            "ok": "pass",
+            "off": "warn",
+            "unsupported": "fail"
+          },
+          "advice": "BLE 模式需要 BLE 4.0+ 适配器；不支持的机器请改用串口模式",
+          "failText": "系统不具备 BLE 能力"
+        },
+        {
+          "id": "dev.virtual_session",
+          "title": "运行于 VM / RDP 会话",
+          "kind": "map",
+          "map": {
+            "none": "pass",
+            "vm": "warn",
+            "rdp": "warn"
+          },
+          "advice": "虚拟机/RDP 下 USB 串口透传与 BLE 都不可靠，建议部署在物理机本地会话"
+        }
+      ]
+    },
+    {
+      "id": "memory",
+      "name": "内存",
+      "weight": 10,
+      "items": [
+        {
+          "id": "mem.total",
+          "title": "物理内存总量",
+          "kind": "threshold",
+          "direction": "higher",
+          "unit": "GB",
+          "pass": 8,
+          "warn": 4,
+          "advice": "内存不足会导致长跑后被系统杀进程、数据丢失"
+        },
+        {
+          "id": "mem.avail",
+          "title": "可用物理内存",
+          "kind": "threshold",
+          "direction": "higher",
+          "unit": "GB",
+          "pass": 2,
+          "warn": 1,
+          "advice": "检测时可用内存偏低：关闭占用程序后复测，或扩容内存"
+        },
+        {
+          "id": "mem.pagefile",
+          "title": "页面文件",
+          "kind": "map",
+          "map": {
+            "ok": "pass",
+            "small": "warn",
+            "disabled": "fail"
+          },
+          "blockerKeys": ["disabled"],
+          "advice": "页面文件被禁用后，内存峰值会被判定为提交失败并直接杀进程",
+          "fix": "wmic pagefileset where name=\"C:\\\\pagefile.sys\" set InitialSize=4096,MaximumSize=8192"
+        }
+      ]
+    },
+    {
+      "id": "os",
+      "name": "系统环境",
+      "weight": 5,
+      "items": [
+        {
+          "id": "os.version",
+          "title": "Windows 版本",
+          "kind": "map",
+          "map": {
+            "supported": "pass",
+            "unsupported": "fail"
+          },
+          "blockerKeys": ["unsupported"],
+          "advice": "要求 Windows 10 1809（build 17763）及以上"
+        },
+        {
+          "id": "os.runtime",
+          "title": ".NET / VC++ 运行库",
+          "kind": "map",
+          "map": {
+            "complete": "pass",
+            "missing": "fail"
+          },
+          "blockerKeys": ["missing"],
+          "advice": "缺运行库会在启动阶段直接闪退/报 0xc0000135"
+        },
+        {
+          "id": "os.service_install",
+          "title": "服务安装与启动类型",
+          "kind": "map",
+          "map": {
+            "installed_auto": "pass",
+            "not_installed": "warn",
+            "disabled": "fail"
+          },
+          "blockerKeys": ["disabled"],
+          "advice": "服务被禁用则开机不启动；未安装说明安装流程未完成"
+        },
+        {
+          "id": "svc.account",
+          "title": "服务账户与当前身份",
+          "kind": "map",
+          "map": {
+            "match": "pass",
+            "mismatch": "warn",
+            "unknown": "skipped"
+          },
+          "advice": "服务账户与用户身份不一致时，用户视角结果不代表服务视角，必须看双列结果"
+        },
+        {
+          "id": "svc.binary",
+          "title": "服务映像路径有效",
+          "kind": "map",
+          "map": {
+            "exists": "pass",
+            "missing": "fail"
+          },
+          "blockerKeys": ["missing"],
+          "advice": "服务映像不存在时服务无法启动，通常是移动安装目录后未更新 binPath"
+        },
+        {
+          "id": "os.power_plan",
+          "title": "电源计划",
+          "kind": "map",
+          "map": {
+            "high_performance": "pass",
+            "balanced": "pass",
+            "custom": "pass",
+            "power_saver": "warn"
+          },
+          "advice": "节能计划会降频并挂起 USB 设备，串口掉线/CPU 降频都可能由此引起"
+        },
+        {
+          "id": "os.duplicate_instance",
+          "title": "已有网关实例在运行",
+          "kind": "map",
+          "map": {
+            "none": "pass",
+            "running": "fail"
+          },
+          "blockerKeys": ["running"],
+          "advice": "双实例会争抢串口与 DB，先退出多余实例"
+        },
+        {
+          "id": "os.service_events",
+          "title": "近 24h 服务启动失败事件",
+          "kind": "map",
+          "map": {
+            "none": "pass",
+            "exists": "warn"
+          },
+          "advice": "7000/7009/7038 是服务启动失败的直接证据；配合 4625 可确认是否账户密码过期"
+        }
+      ]
+    }
+  ]
+}
