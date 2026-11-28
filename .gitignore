@@ -1,0 +1,42 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Local agent workspace data
+.workbuddy/
+
+# .NET build output
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+*.user
+*.suo
+*.userosscache
+
+# Rider / VS / VS Code
+.idea/
+.vs/
+.vscode/
+*.sln.docstates
+
+# Test / coverage
+[Tt]est[Rr]esult*/
+*.trx
+coverage*/
+*.coverage
+*.coverjson
+
+# NuGet
+*.nupkg
+*.snupkg
+packages/
+project.lock.json
+project.assets.json
+.nuget/
+
+# OS / editor temp
+*.swp
+*~
+*.tmp
